@@ -1,0 +1,6 @@
+{
+  "name": "Prometheus Project: Infinity",
+  "description": "Экосистема цифрового 3D-мегаполиса Инфинити-Сити: рекурсивный AI-хост Этерна, 3D-воркспейс, профиль агента и архитектурная матрица.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
