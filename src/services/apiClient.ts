@@ -275,18 +275,54 @@ export async function importGitHubRepo(repoUrl: string): Promise<any> {
   return data;
 }
 
+const LOCAL_STORAGE_STATE_KEY = 'prometheus_infinity_state_v1';
+
+function readBrowserState(): any | null {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_STATE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBrowserState(patch: Record<string, any>): void {
+  try {
+    const prev = readBrowserState() || {};
+    window.localStorage.setItem(
+      LOCAL_STORAGE_STATE_KEY,
+      JSON.stringify({ ...prev, ...patch, updatedAt: Date.now() })
+    );
+  } catch {
+    // ignore quota / storage errors
+  }
+}
+
 export async function loadPersistedState(): Promise<{ ok: boolean; backend: string; state: any }> {
-  const res = await fetch('/api/state');
-  if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке состояния`);
-  return await res.json();
+  try {
+    const res = await fetch('/api/state');
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.state) return data;
+    }
+  } catch {
+    // fall back to browser localStorage
+  }
+  const local = readBrowserState();
+  return { ok: true, backend: 'local-browser', state: local };
 }
 
 export async function savePersistedState(patch: Record<string, any>): Promise<void> {
-  await fetch('/api/state', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
+  writeBrowserState(patch);
+  try {
+    await fetch('/api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+  } catch {
+    // browser copy already saved
+  }
 }
 
 export async function exportProjectToZip(

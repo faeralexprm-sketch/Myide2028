@@ -1,10 +1,12 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { loadWorkspaceState, saveWorkspaceState } from './server/store.js';
 import { scanCodeSecurity, buildAutoFixPatch, parseGitHubRepoUrl } from './server/security.js';
+import { attachSpacetimeHub } from './server/spacetimeHub.js';
 
 dotenv.config();
 
@@ -814,7 +816,7 @@ app.post('/api/github/import', async (req, res) => {
   }
 });
 
-// 10. Persistent Workspace State API (MongoDB when MONGODB_URI is set, atomic local JSON fallback)
+// 10. Persistent Workspace State API (Zero-config embedded local store, no external DB/API required)
 app.get('/api/state', async (_req, res) => {
   try {
     const result = await loadWorkspaceState();
@@ -834,12 +836,16 @@ app.put('/api/state', async (req, res) => {
 });
 
 // 6. Antigravity Healthz Probe
+let spacetimeHubRef: ReturnType<typeof attachSpacetimeHub> | null = null;
 app.get('/api/healthz', (req, res) => {
   res.json({
     status: 'ok',
     system: 'Prometheus Infinity OS',
     adapter: 'PRM-Antigravity-Spec',
     ntpAligned: true,
+    realtime: spacetimeHubRef
+      ? { backend: spacetimeHubRef.getBackendMode(), ...spacetimeHubRef.getStats() }
+      : { backend: 'offline', connectedClients: 0, totalPresences: 0, lockouts: 0, navigationEvents: 0 },
     epoch: Date.now(),
   });
 });
@@ -859,6 +865,9 @@ if (process.env.NODE_ENV === 'production') {
   app.use(vite.middlewares);
 }
 
-app.listen(port, '0.0.0.0', () => {
-  console.log(`[Prometheus Infinity] Server running at http://0.0.0.0:${port}`);
+const server = http.createServer(app);
+spacetimeHubRef = attachSpacetimeHub(server);
+
+server.listen(port, '0.0.0.0', () => {
+  console.log(`[Prometheus Infinity] Server & SpacetimeDB WS Hub running at http://0.0.0.0:${port}`);
 });

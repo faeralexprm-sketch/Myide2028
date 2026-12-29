@@ -209,3 +209,23 @@ export interface IntegrationProgress {
   progress: number;
   activeLog: string;
 }
+
+export type SpacetimeConnectionStatus = 'connecting' | 'ws-hub' | 'spacetimedb' | 'offline';
+
+export interface AgentSessionPresence extends FilePresence {
+  sessionId: string;
+  activeScreen: ScreenMode;
+  isSystemAgent?: boolean;
+}
+
+export interface NavigationEvent {
+  id: string;
+  agentId: string;
+  agentName: string;
+  color: string;
+  beingMode: BeingMode;
+  kind: 'screen' | 'file-open' | 'file-edit' | 'file-save' | 'lock-acquire' | 'lock-release' | 'connect';
+  target: string;
+  timestamp: number;
+}
+

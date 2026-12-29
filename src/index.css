@@ -63,3 +63,165 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 140, 30, 0.65);
 }
+
+/* ================================================================
+   PROMETHEUS INFINITY · HOLOGRAPHIC GRID, HUD BRACKETS & NEON GLOW
+   Strictly px/dvh/vw — zero percentage margins, paddings or scales
+   ================================================================ */
+
+@keyframes holoGridDrift {
+  0% { background-position: 0px 0px, 0px 0px, 0px 0px, 0px 0px; }
+  100% { background-position: 0px 36px, 36px 0px, 0px 144px, 144px 0px; }
+}
+
+@keyframes beamPulseUp {
+  0% { transform: translateY(100dvh); opacity: 0; }
+  18% { opacity: 0.9; }
+  75% { opacity: 0.65; }
+  100% { transform: translateY(-160px); opacity: 0; }
+}
+
+@keyframes holoScanDrift {
+  0% { transform: translateY(-40px); }
+  100% { transform: translateY(100dvh); }
+}
+
+.holo-grid-overlay {
+  background-image:
+    linear-gradient(to bottom, rgba(255, 138, 30, 0.085) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 138, 30, 0.085) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 220, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(0, 220, 255, 0.07) 1px, transparent 1px);
+  background-size: 36px 36px, 36px 36px, 144px 144px, 144px 144px;
+  animation: holoGridDrift 18s linear infinite;
+}
+
+.holo-grid-subtle {
+  background-image:
+    linear-gradient(to bottom, rgba(255, 138, 30, 0.045) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 138, 30, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 212, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to right, rgba(0, 212, 255, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 160px 160px, 160px 160px;
+}
+
+.holo-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 200, 140, 0.028) 0px,
+    rgba(255, 200, 140, 0.028) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+.holo-sweep-line {
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(0, 220, 255, 0.35),
+    rgba(255, 155, 45, 0.55),
+    rgba(0, 220, 255, 0.35),
+    transparent
+  );
+  box-shadow: 0 0 18px 2px rgba(255, 140, 30, 0.35), 0 0 28px 4px rgba(0, 215, 255, 0.16);
+  animation: holoScanDrift 9s linear infinite;
+}
+
+.beam-column {
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 220, 255, 0.28) 0px,
+    rgba(255, 150, 36, 0.32) 45dvh,
+    rgba(255, 110, 16, 0.12) 100dvh
+  );
+  box-shadow: 0 0 24px 3px rgba(255, 130, 20, 0.32), 0 0 44px 6px rgba(0, 212, 255, 0.14);
+}
+
+.beam-pulse-streak {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(255, 232, 185, 0.95),
+    rgba(255, 140, 24, 0.8),
+    rgba(0, 225, 255, 0.5),
+    transparent
+  );
+  box-shadow: 0 0 18px 3px rgba(255, 160, 45, 0.8);
+  animation: beamPulseUp 4.8s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+.hud-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border-color: rgba(255, 150, 40, 0.68);
+  filter: drop-shadow(0 0 5px rgba(255, 130, 20, 0.65));
+}
+
+.hud-corner-cyan {
+  border-color: rgba(0, 220, 255, 0.58);
+  filter: drop-shadow(0 0 5px rgba(0, 215, 255, 0.55));
+}
+
+.neon-plate {
+  border: 1px solid rgba(255, 145, 35, 0.48);
+  background: linear-gradient(180deg, rgba(22, 12, 6, 0.94) 0px, rgba(8, 5, 4, 0.96) 100%);
+  box-shadow:
+    0 0 28px -8px rgba(255, 125, 20, 0.58),
+    0 0 12px -4px rgba(0, 215, 255, 0.22),
+    inset 0 1px 0 rgba(255, 208, 150, 0.22);
+}
+
+.neon-plate-cyan {
+  border: 1px solid rgba(0, 218, 255, 0.42);
+  box-shadow:
+    0 0 24px -8px rgba(0, 215, 255, 0.5),
+    0 0 10px -4px rgba(255, 130, 25, 0.2),
+    inset 0 1px 0 rgba(160, 240, 255, 0.22);
+}
+
+.neon-rail {
+  border-bottom: 1px solid rgba(255, 135, 25, 0.42);
+  background: linear-gradient(180deg, rgba(12, 7, 4, 0.92) 0px, rgba(6, 4, 3, 0.88) 100%);
+  box-shadow: 0 4px 24px -10px rgba(255, 120, 20, 0.55), 0 1px 0 rgba(0, 215, 255, 0.14);
+}
+
+.neon-dock {
+  border-top: 1px solid rgba(255, 135, 25, 0.44);
+  background: linear-gradient(180deg, rgba(10, 6, 4, 0.88) 0px, rgba(5, 3, 2, 0.96) 100%);
+  box-shadow: 0 -6px 28px -10px rgba(255, 125, 20, 0.45), 0 -1px 0 rgba(0, 215, 255, 0.14);
+}
+
+.neon-text-amber {
+  text-shadow: 0 0 12px rgba(255, 145, 35, 0.65), 0 0 24px rgba(255, 110, 15, 0.35);
+}
+
+.neon-text-cyan {
+  text-shadow: 0 0 12px rgba(0, 220, 255, 0.68);
+}
+
+.neon-input-pill {
+  border: 1px solid rgba(255, 145, 35, 0.52);
+  box-shadow:
+    0 0 20px -8px rgba(255, 125, 20, 0.55),
+    inset 0 0 12px -6px rgba(0, 215, 255, 0.28);
+}
+
+.neon-input-pill:focus-within {
+  border-color: rgba(255, 178, 75, 0.9);
+  box-shadow:
+    0 0 26px -6px rgba(255, 140, 25, 0.82),
+    0 0 14px -4px rgba(0, 220, 255, 0.42),
+    inset 0 0 14px -6px rgba(255, 140, 30, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-grid-overlay,
+  .holo-sweep-line,
+  .beam-pulse-streak {
+    animation: none;
+  }
+}
+

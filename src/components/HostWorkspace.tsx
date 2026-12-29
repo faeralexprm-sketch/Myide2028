@@ -5,7 +5,7 @@ import {
   Loader2, CornerDownRight, GitBranch, ListChecks, Sparkles, Settings, Bot,
   KeyRound, Cpu, Thermometer, Trash2, GripVertical, Power, Plug, Wand2,
   SlidersHorizontal, Mic, Users, Volume2, VolumeX, Boxes, Cloud, RefreshCw, Lock,
-  Eye, Edit3, Unlock, Download, ShieldAlert, FolderArchive, Layers
+  Eye, Edit3, Unlock, Download, ShieldAlert, FolderArchive, Layers, Radio, AudioLines
 } from 'lucide-react';
 import {
   RecursivePlan, PlanStep, VirtualFile, AgentConfig, ApiProviderChannel, ChatMessage,
@@ -15,10 +15,13 @@ import {
   requestRecursivePlan, requestGenerateCode, sendChatMessage, speakText, stopSpeaking,
   syncWorkspaceService, requestCodeReview, exportProjectToZip, loadPersistedState, savePersistedState
 } from '../services/apiClient';
-import { EmberBackdrop } from './LandingScreen';
+import { soundEngine } from '../services/soundEngine';
+import { spacetimeClient, SpacetimeSnapshotState } from '../services/spacetimeClient';
+import { EmberBackdrop, FireSparks } from './LandingScreen';
 import { BeingModeSelector, BEING_CONFIGS } from './BeingModeSelector';
 import { CodeReviewCard } from './CodeReviewCard';
 import { ProjectsAndModulesModal, DEFAULT_PROJECTS } from './ProjectsAndModulesModal';
+import { AgentCollaborationHUD } from './AgentCollaborationHUD';
 
 const DEFAULT_FILES: VirtualFile[] = [
   { id: 'f-1', name: 'infinityEngine.ts', path: 'src/core/infinityEngine.ts', type: 'file', content: `// Prometheus Infinity Engine v2.0\nexport class InfinityEngine {\n  constructor(public tenant: string = 'Infinity-City') {}\n  init() {\n    console.log('[Infinity-City] Ядро запущено.');\n  }\n}` },
@@ -75,6 +78,7 @@ export const HostWorkspace: React.FC<{
   isProjectsModalOpenExternal?: boolean;
   onCloseProjectsModalExternal?: () => void;
   onOpenProjectsModalExternal?: () => void;
+  realtimeState?: SpacetimeSnapshotState;
 }> = ({
   onOpenProfile,
   onOpen3D,
@@ -84,6 +88,7 @@ export const HostWorkspace: React.FC<{
   isProjectsModalOpenExternal,
   onCloseProjectsModalExternal,
   onOpenProjectsModalExternal,
+  realtimeState,
 }) => {
   // State
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -105,13 +110,19 @@ export const HostWorkspace: React.FC<{
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [optionsTab, setOptionsTab] = useState<'agent' | 'providers' | 'workspace'>('agent');
   const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [sfxEnabled, setSfxEnabled] = useState(() => soundEngine.isEnabled());
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState('');
+
+  useEffect(() => {
+    return soundEngine.subscribe(setSfxEnabled);
+  }, []);
 
   // Being Mode & Special Human Features
   const [internalBeingMode, setInternalBeingMode] = useState<BeingMode>('MK-2');
   const beingMode = externalBeingMode ?? internalBeingMode;
   const setBeingMode = (m: BeingMode) => {
+    soundEngine.playModeSwitch(m);
     setInternalBeingMode(m);
     onSelectBeingMode?.(m);
   };
@@ -127,9 +138,11 @@ export const HostWorkspace: React.FC<{
   const [isReviewing, setIsReviewing] = useState(false);
   const [operatorLivePreview, setOperatorLivePreview] = useState(false);
   const [operatorPreviewTab, setOperatorPreviewTab] = useState<'preview' | 'locks'>('preview');
+  const [isCollabHudOpen, setIsCollabHudOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectItem[]>(DEFAULT_PROJECTS);
   const [gitCatalog, setGitCatalog] = useState<GitModuleItem[]>([]);
   const hydratedRef = useRef(false);
+  const lastEditEmitRef = useRef(0);
 
   // Agent config
   const [agent, setAgent] = useState<AgentConfig>({
@@ -152,86 +165,44 @@ export const HostWorkspace: React.FC<{
     },
   });
 
-  // Real-time Collaboration Presences across files
-  const [filePresences, setFilePresences] = useState<FilePresence[]>([
-    {
-      agentId: 'prm-spec',
-      agentName: 'PRM-Antigravity-Spec',
-      filePath: 'src/core/infinityEngine.ts',
-      mode: 'editing',
-      color: '#f97316',
-      avatarText: 'AS',
-      beingMode: 'MK-3',
-      updatedAt: Date.now(),
-    },
-    {
-      agentId: 'eterna',
-      agentName: 'Eterna',
-      filePath: 'src/types/agentProtocol.ts',
-      mode: 'viewing',
-      color: '#38bdf8',
-      avatarText: 'ET',
-      beingMode: 'MK-2',
-      updatedAt: Date.now(),
-    },
-    {
-      agentId: 'carbon',
-      agentName: 'Gemini-Carbon',
-      filePath: 'src/integrations/workspaceSync.ts',
-      mode: 'editing',
-      color: '#a855f7',
-      avatarText: 'GC',
-      beingMode: 'MK-3',
-      updatedAt: Date.now(),
-    },
-  ]);
+  // Server-authoritative SpacetimeDB WebSocket snapshot (zero fake setInterval rotation)
+  const [localRealtime, setLocalRealtime] = useState<SpacetimeSnapshotState>(() => spacetimeClient.getState());
+  const liveSnapshot = realtimeState ?? localRealtime;
 
-  // Active Concurrency Lockouts
-  const [fileLockouts, setFileLockouts] = useState<FileLockout[]>([
-    {
-      filePath: 'src/core/infinityEngine.ts',
-      lockedBy: 'prm-spec',
-      lockedByName: 'PRM-Antigravity-Spec',
-      lockedByGid: 'PRM-AG6499X-MK3',
-      lockedAt: Date.now() - 15000,
-      expiresAt: Date.now() + 45000,
-      reason: 'Квантовая калибровка шины ядра',
-      beingMode: 'MK-3',
-    },
-    {
-      filePath: 'src/integrations/workspaceSync.ts',
-      lockedBy: 'carbon',
-      lockedByName: 'Gemini-Carbon',
-      lockedByGid: 'PRM-CRBN04-MK3',
-      lockedAt: Date.now() - 5000,
-      expiresAt: Date.now() + 55000,
-      reason: 'Глубокая верификация слоев Drive/Docs',
-      beingMode: 'MK-3',
-    },
-  ]);
-
-  // Live agent collaboration presence rotation across workspace tree
   useEffect(() => {
-    const filePaths = files.filter((f) => f.type === 'file').map((f) => f.path);
-    if (filePaths.length === 0) return;
-    const timer = setInterval(() => {
-      setFilePresences((prev) =>
-        prev.map((p, idx) => {
-          const curIdx = filePaths.indexOf(p.filePath);
-          const nextIdx = (curIdx + (idx % 2 === 0 ? 1 : 0)) % filePaths.length;
-          const nextMode: FilePresence['mode'] =
-            Math.random() > 0.45 ? 'editing' : 'viewing';
-          return {
-            ...p,
-            filePath: filePaths[nextIdx] || p.filePath,
-            mode: nextMode,
-            updatedAt: Date.now(),
-          };
-        })
-      );
-    }, 7000);
-    return () => clearInterval(timer);
-  }, [files.length]);
+    if (realtimeState) return;
+    return spacetimeClient.subscribe(setLocalRealtime);
+  }, [realtimeState]);
+
+  const filePresences: FilePresence[] = liveSnapshot.presences.filter((p) => Boolean(p.filePath));
+  const fileLockouts: FileLockout[] = liveSnapshot.lockouts;
+
+  // Apply remote file mutations from other connected browser sessions (no echo loop)
+  useEffect(() => {
+    return spacetimeClient.onFileDelta((delta) => {
+      setFiles((prev) => {
+        if (delta.action === 'delete') {
+          return prev.filter((f) => f.path !== delta.filePath);
+        }
+        const idx = prev.findIndex((f) => f.path === delta.filePath);
+        if (idx >= 0) {
+          return prev.map((f, i) =>
+            i === idx ? { ...f, content: delta.content ?? f.content } : f
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: `ws-${delta.timestamp}-${delta.name}`,
+            name: delta.name,
+            path: delta.filePath,
+            type: delta.fileType,
+            content: delta.content ?? '',
+          },
+        ];
+      });
+    });
+  }, []);
 
   // Hydrate persisted workspace state (MongoDB or local atomic JSON store) on mount
   useEffect(() => {
@@ -271,6 +242,19 @@ export const HostWorkspace: React.FC<{
           f.path === report.filePath ? { ...f, content: report.patchedContent } : f
         )
       );
+      spacetimeClient.sendFileMutate({
+        action: 'upsert',
+        filePath: report.filePath,
+        fileType: 'file',
+        content: report.patchedContent,
+      });
+      spacetimeClient.sendNavigation({
+        kind: 'file-save',
+        target: report.filePath,
+        beingMode,
+        agentName: 'FaerAlex',
+      });
+      soundEngine.playSuccess();
       setMessages((prev) => [
         ...prev.map((m) =>
           m.id === messageId && m.reviewReport
@@ -326,6 +310,7 @@ export const HostWorkspace: React.FC<{
     const text = inputValue.trim();
     if (!text || agentBusy) return;
 
+    soundEngine.playPulse();
     setLocalError('');
     setInputValue('');
     setAgentBusy(true);
@@ -496,7 +481,27 @@ export const HostWorkspace: React.FC<{
       setFiles((prev) => [...prev, newFile]);
       setSelectedFile(newFile);
       setIsEditorOpen(true);
+      spacetimeClient.sendFileMutate({
+        action: 'upsert',
+        filePath: targetPath,
+        fileType: 'file',
+        name,
+        content: newFile.content,
+      });
     }
+    spacetimeClient.sendPresence({
+      activeScreen: 'host',
+      filePath: targetPath,
+      mode: 'viewing',
+      beingMode,
+      agentName: 'FaerAlex',
+    });
+    spacetimeClient.sendNavigation({
+      kind: 'file-open',
+      target: targetPath,
+      beingMode,
+      agentName: 'FaerAlex',
+    });
   };
 
   // Run isolated workspace sync
@@ -521,9 +526,10 @@ export const HostWorkspace: React.FC<{
     await Promise.allSettled(['drive', 'docs', 'keep', 'chat'].map((s) => runSyncService(s)));
   };
 
-  // Operator Human Concurrency Override
+  // Operator Human Concurrency Override (broadcast via SpacetimeDB WS)
   const handleForceUnlock = (targetPath: string) => {
-    setFileLockouts((prev) => prev.filter((l) => l.filePath !== targetPath));
+    soundEngine.playAlert();
+    spacetimeClient.sendLockRelease(targetPath, 'FaerAlex');
     setMessages((prev) => [
       ...prev,
       {
@@ -538,14 +544,30 @@ export const HostWorkspace: React.FC<{
   // AI-Powered Code Review on File Save
   const handleSaveAndReview = async () => {
     if (!selectedFile) return;
+    soundEngine.playClick();
     setFiles((prev) =>
       prev.map((f) => (f.id === selectedFile.id ? { ...f, content: selectedFile.content } : f))
     );
+    spacetimeClient.sendFileMutate({
+      action: 'upsert',
+      filePath: selectedFile.path,
+      fileType: 'file',
+      name: selectedFile.name,
+      content: selectedFile.content || '',
+    });
+    spacetimeClient.sendNavigation({
+      kind: 'file-save',
+      target: selectedFile.path,
+      beingMode,
+      agentName: 'FaerAlex',
+    });
 
     setIsReviewing(true);
     try {
       const res = await requestCodeReview(selectedFile.path, selectedFile.content || '', beingMode);
       if (res.ok && res.report) {
+        if (res.report.overallScore >= 75) soundEngine.playSuccess();
+        else soundEngine.playAlert();
         setMessages((prev) => [
           ...prev,
           {
@@ -558,8 +580,16 @@ export const HostWorkspace: React.FC<{
           },
         ]);
         setIsEditorOpen(false);
+        spacetimeClient.sendPresence({
+          activeScreen: 'host',
+          filePath: '',
+          mode: 'viewing',
+          beingMode,
+          agentName: 'FaerAlex',
+        });
       }
     } catch (err: any) {
+      soundEngine.playAlert();
       setLocalError(err?.message || 'Ошибка аудита кода');
     } finally {
       setIsReviewing(false);
@@ -585,19 +615,32 @@ export const HostWorkspace: React.FC<{
       const name = filename.split('/').pop() || filename;
       return [...prev, { id: `mod-${Date.now()}`, name, path: filename, type: 'file', content: code }];
     });
+    spacetimeClient.sendFileMutate({
+      action: 'upsert',
+      filePath: filename,
+      fileType: 'file',
+      content: code,
+    });
   };
 
   return (
     <div className="relative m-0 flex flex-1 flex-col overflow-hidden bg-[#050403] p-0 font-sans text-white" style={{ height: '100dvh' }}>
       <EmberBackdrop />
+      {/* Holographic Cyber Grid, Scanlines & Central Vertical Energy Beam */}
+      <div className="pointer-events-none fixed inset-0 z-[1] holo-grid-overlay opacity-75" />
+      <div className="pointer-events-none fixed inset-0 z-[1] holo-scanlines opacity-55" />
+      <div className="pointer-events-none fixed inset-y-0 left-[calc(50vw-1px)] z-[2] w-[2px] opacity-35 beam-column" />
+      <div className="pointer-events-none fixed left-[calc(50vw-1px)] top-0 z-[2] h-[140px] w-[2px] opacity-65 beam-pulse-streak" />
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-[2] h-[2px] opacity-55 holo-sweep-line" />
+      <FireSparks count={14} />
 
       {/* Virtual Files Drawer Sidebar (0px edges, 2px gaps) */}
       {isSidebarOpen && (
         <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(270px,85vw)] flex-col gap-[2px] border-r border-orange-900/40 bg-[#080503]/98 p-0 backdrop-blur-2xl transition-transform duration-300 ease-out ${
-          isSidebarOpen ? 'translate-x-0 shadow-[10px_0_40px_-15px_rgba(255,120,20,0.6)]' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(270px,85vw)] flex-col gap-[2px] border-r border-orange-500/45 bg-[#080503]/98 p-0 backdrop-blur-2xl transition-transform duration-300 ease-out ${
+          isSidebarOpen ? 'translate-x-0 shadow-[10px_0_42px_-12px_rgba(255,130,20,0.72),2px_0_16px_-6px_rgba(0,220,255,0.45)]' : '-translate-x-full'
         }`}
       >
         <div className="flex items-center justify-between border-b border-orange-900/30 px-3 py-3">
@@ -685,8 +728,7 @@ export const HostWorkspace: React.FC<{
                 >
                   <button
                     onClick={() => {
-                      setSelectedFile(file);
-                      setIsEditorOpen(true);
+                      handleOpenFile(file.path);
                       setIsSidebarOpen(false);
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2"
@@ -778,26 +820,29 @@ export const HostWorkspace: React.FC<{
       {/* Main Workspace Frame (0px edges, 2px gaps) */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-[2px] overflow-hidden p-0">
         {/* Workspace Toolbar Header */}
-        <header className="flex h-[clamp(42px,6dvh,52px)] shrink-0 items-center justify-between gap-[2px] border-b border-orange-900/30 bg-black/60 px-2 backdrop-blur-md">
-          <div className="flex items-center gap-[2px]">
+        <header className="neon-rail flex h-[clamp(42px,6dvh,52px)] shrink-0 items-center justify-between gap-[2px] px-1.5 sm:px-2 backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-[2px]">
             <button
-              onClick={() => setIsSidebarOpen(true)}
-              className="flex h-[36px] w-[36px] items-center justify-center rounded-lg text-orange-400 transition hover:bg-orange-500/10"
+              onClick={() => {
+                soundEngine.playClick();
+                setIsSidebarOpen(true);
+              }}
+              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg text-orange-400 transition hover:bg-orange-500/15 hover:shadow-[0_0_12px_-3px_rgba(255,140,25,0.65)] sm:h-[36px] sm:w-[36px]"
               title="Файловое дерево"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
-            <div className="leading-tight">
-              <span className="block text-xs font-extrabold uppercase tracking-[0.2em] text-orange-300">
-                Этерна · AI Хост
+            <div className="min-w-0 leading-tight">
+              <span className="neon-text-amber block truncate whitespace-nowrap text-[11px] font-extrabold uppercase tracking-[0.14em] text-orange-200 sm:text-xs sm:tracking-[0.2em]">
+                Этерна · AI
               </span>
-              <span className="block text-[8px] uppercase tracking-[0.3em] text-orange-600">
+              <span className="neon-text-cyan hidden whitespace-nowrap text-[8px] uppercase tracking-[0.3em] text-cyan-400/85 sm:block">
                 Рекурсивный Движок L0..L3
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-[2px]">
+          <div className="flex shrink-0 items-center gap-[2px]">
             {/* Being Mode Form Switcher */}
             <div className="hidden lg:block mr-1">
               <BeingModeSelector
@@ -827,14 +872,39 @@ export const HostWorkspace: React.FC<{
               <span className="hidden sm:inline font-bold">HUB</span>
             </button>
 
+            {/* Live Agent Collaboration HUD Toggle */}
+            <button
+              data-testid="toggle-collab-hud-btn"
+              onClick={() => setIsCollabHudOpen((v) => !v)}
+              title="SpacetimeDB Collaboration HUD"
+              className={`flex h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-mono border transition ${
+                isCollabHudOpen
+                  ? 'border-orange-500/70 bg-orange-950/50 text-orange-200 shadow-[0_0_12px_rgba(255,140,30,0.4)]'
+                  : 'border-orange-500/25 bg-black/40 text-orange-300/90 hover:bg-orange-500/10'
+              }`}
+            >
+              <Radio
+                className={`h-3.5 w-3.5 ${
+                  liveSnapshot.status === 'spacetimedb' || liveSnapshot.status === 'ws-hub'
+                    ? 'text-emerald-400 animate-pulse'
+                    : 'text-amber-400'
+                }`}
+              />
+              <span className="hidden sm:inline font-bold">HUD</span>
+              <span className="text-[9px] text-orange-200/80">{liveSnapshot.presences.length}</span>
+            </button>
+
             {/* Live Preview Toggle for Operator Human */}
             <button
-              onClick={() => setOperatorLivePreview(!operatorLivePreview)}
+              onClick={() => {
+                soundEngine.playToggle(!operatorLivePreview);
+                setOperatorLivePreview(!operatorLivePreview);
+              }}
               title="Live Preview Оператора"
               className={`flex h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-mono border transition ${
                 operatorLivePreview
-                  ? 'border-emerald-500/60 bg-emerald-950/40 text-emerald-300'
-                  : 'border-orange-500/20 bg-black/40 text-orange-400/80 hover:bg-orange-500/10'
+                  ? 'border-emerald-400/70 bg-emerald-950/45 text-emerald-200 shadow-[0_0_14px_-3px_rgba(16,185,129,0.7)]'
+                  : 'border-orange-500/25 bg-black/45 text-orange-300/85 hover:border-cyan-400/50 hover:bg-orange-500/10'
               }`}
             >
               <Eye className="h-3.5 w-3.5" />
@@ -842,8 +912,25 @@ export const HostWorkspace: React.FC<{
             </button>
 
             <button
+              data-testid="toggle-host-sfx-btn"
+              onClick={() => {
+                const next = soundEngine.toggle();
+                setSfxEnabled(next);
+              }}
+              title="Звуковой отклик UI (SFX)"
+              className={`flex h-[36px] w-[36px] items-center justify-center rounded-lg border transition ${
+                sfxEnabled
+                  ? 'border-cyan-400/50 bg-cyan-950/35 text-cyan-300 shadow-[0_0_12px_-3px_rgba(0,220,255,0.65)] hover:bg-cyan-500/20'
+                  : 'border-transparent text-gray-500 hover:bg-orange-500/10'
+              }`}
+            >
+              <AudioLines className="h-4 w-4" />
+            </button>
+
+            <button
               onClick={() => {
                 setTtsEnabled((v) => {
+                  soundEngine.playToggle(!v);
                   if (v) stopSpeaking();
                   return !v;
                 });
@@ -856,7 +943,10 @@ export const HostWorkspace: React.FC<{
               {ttsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
             <button
-              onClick={onOpenProfile}
+              onClick={() => {
+                soundEngine.playClick();
+                onOpenProfile();
+              }}
               title="Профиль агента"
               className="flex h-[36px] w-[36px] items-center justify-center rounded-lg text-orange-400 transition hover:bg-orange-500/10"
             >
@@ -864,6 +954,7 @@ export const HostWorkspace: React.FC<{
             </button>
             <button
               onClick={() => {
+                soundEngine.playClick();
                 setOptionsTab('providers');
                 setIsOptionsOpen(true);
               }}
@@ -883,14 +974,22 @@ export const HostWorkspace: React.FC<{
         )}
 
         {/* Chat & Recursive Plan Cards Scroll Feed */}
-        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* HUD Corner Brackets framing the feed cleanly without overlapping buttons/bubbles */}
+          <span className="hud-corner left-[2px] top-[2px] z-20 h-[10px] w-[10px] border-l border-t" />
+          <span className="hud-corner hud-corner-cyan right-[2px] top-[2px] z-20 h-[10px] w-[10px] border-r border-t" />
+          <span className="hud-corner hud-corner-cyan bottom-[2px] left-[2px] z-20 h-[10px] w-[10px] border-b border-l" />
+          <span className="hud-corner bottom-[2px] right-[2px] z-20 h-[10px] w-[10px] border-b border-r" />
+          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
           {messages.map((m) =>
             m.plan ? (
               /* Recursive Plan Approval Plate */
               <div key={m.id} className="flex justify-start">
-                <div className="flex w-full max-w-[min(100vw,780px)] flex-col gap-[2px] overflow-hidden rounded-[var(--r-ui)] border border-orange-500/35 bg-gradient-to-b from-[#180f07]/95 via-[#0e0804]/98 to-[#070403] p-0 shadow-[0_0_36px_-12px_rgba(255,120,20,0.5)] backdrop-blur-md">
+                <div className="neon-plate relative flex w-full max-w-[min(100vw,780px)] flex-col gap-[2px] overflow-hidden rounded-[var(--r-ui)] p-0 backdrop-blur-md">
+                  <span className="hud-corner -left-[1px] -top-[1px] h-[10px] w-[10px] border-l border-t" />
+                  <span className="hud-corner hud-corner-cyan -bottom-[1px] -right-[1px] h-[10px] w-[10px] border-b border-r" />
                   {/* Card Header & Lineage Rail */}
-                  <div className="flex flex-wrap items-center gap-[2px] border-b border-orange-900/40 bg-black/40 px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-[2px] border-b border-orange-500/30 bg-black/50 px-3 py-2">
                     <GitBranch className="mr-1 h-3.5 w-3.5 text-orange-400" />
                     <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-orange-400">
                       Рекурсивный этап
@@ -1034,9 +1133,11 @@ export const HostWorkspace: React.FC<{
                   }}
                   className={`max-w-[min(88vw,680px)] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-lg transition ${
                     m.sender === 'user'
-                      ? 'rounded-br-sm border border-orange-500/40 bg-gradient-to-br from-orange-600/30 to-orange-950/20 text-orange-50'
-                      : `cursor-pointer rounded-bl-sm border bg-white/[0.03] text-gray-200 backdrop-blur-md hover:bg-white/[0.06] ${
-                          speakingId === m.id ? 'border-orange-500/60 shadow-[0_0_20px_-6px_rgba(255,120,20,0.7)]' : 'border-white/5'
+                      ? 'rounded-br-sm border border-orange-400/60 bg-gradient-to-br from-orange-600/35 via-orange-900/25 to-black/60 text-orange-50 shadow-[0_0_22px_-8px_rgba(255,135,25,0.72)]'
+                      : `cursor-pointer rounded-bl-sm border bg-[#0e0906]/88 text-gray-100 backdrop-blur-md hover:border-cyan-400/45 hover:bg-[#140d09]/92 ${
+                          speakingId === m.id
+                            ? 'border-orange-400/80 shadow-[0_0_26px_-6px_rgba(255,135,25,0.85),0_0_12px_-4px_rgba(0,220,255,0.45)]'
+                            : 'border-cyan-500/25 shadow-[0_0_20px_-10px_rgba(0,215,255,0.42)]'
                         }`
                   }`}
                 >
@@ -1062,44 +1163,50 @@ export const HostWorkspace: React.FC<{
               <span>Синтез рекурсивной архитектуры…</span>
             </div>
           )}
+          </div>
         </div>
 
         {/* Input Bar (0px left/right, 2px bottom gap, 2px element gaps) */}
-        <div className="flex shrink-0 flex-col gap-[2px] border-t border-orange-900/30 bg-black/80 px-2 pb-[calc(2px+env(safe-area-inset-bottom))] pt-[2px] backdrop-blur-md">
+        <div className="neon-dock flex shrink-0 flex-col gap-[2px] px-2 pb-[calc(2px+env(safe-area-inset-bottom))] pt-[2px] backdrop-blur-md">
           <div className="flex items-center gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {['Синтез ядра', 'Интеграция шлюзов', 'Харденинг Sentinel', '3D визуализация'].map((chip) => (
               <button
                 key={chip}
-                onClick={() => setInputValue(chip)}
-                className="shrink-0 whitespace-nowrap rounded-full border border-orange-800/40 bg-orange-950/20 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-orange-200 transition hover:bg-orange-900/30 active:brightness-125"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setInputValue(chip);
+                }}
+                onMouseEnter={() => soundEngine.playHover()}
+                className="shrink-0 whitespace-nowrap rounded-full border border-orange-500/40 bg-orange-950/35 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-orange-200 shadow-[0_0_10px_-4px_rgba(255,130,20,0.5)] transition hover:border-cyan-400/60 hover:bg-orange-900/40 hover:text-white active:brightness-125"
               >
                 {chip}
               </button>
             ))}
             <button
               onClick={() => {
+                soundEngine.playClick();
                 setOptionsTab('workspace');
                 setIsOptionsOpen(true);
               }}
-              className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-orange-500/50 bg-gradient-to-r from-orange-600/30 to-amber-600/20 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-orange-200 shadow-sm"
+              className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-cyan-400/55 bg-gradient-to-r from-orange-600/35 to-cyan-600/25 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-cyan-100 shadow-[0_0_14px_-4px_rgba(0,220,255,0.6)] transition hover:brightness-125"
             >
-              <Boxes className="h-3 w-3 text-orange-400" />
+              <Boxes className="h-3 w-3 text-cyan-300" />
               <span>Workspace Sync</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-[2px] rounded-full border border-orange-500/40 bg-black/60 p-[2px] focus-within:border-orange-500">
+          <div className="neon-input-pill flex items-center gap-[2px] rounded-full bg-black/75 p-[2px]">
             <input
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
               placeholder="Задача для рекурсивного синтеза L0..L3…"
-              className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder:text-orange-900/80 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder:text-orange-300/35 focus:outline-none"
             />
             <button
               disabled={agentBusy}
               onClick={handleSendMessage}
-              className="flex items-center gap-1 rounded-full bg-gradient-to-r from-orange-500 to-amber-600 px-4 py-2 text-xs font-bold uppercase tracking-wider text-black shadow-[0_0_16px_-4px_rgba(255,120,20,0.8)] transition active:brightness-125 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-orange-400 px-4 py-2 text-xs font-bold uppercase tracking-wider text-black shadow-[0_0_20px_-3px_rgba(255,140,25,0.95)] transition hover:brightness-110 active:brightness-125 disabled:opacity-50"
             >
               <Send className="h-3 w-3" />
               <span>Run</span>
@@ -1141,7 +1248,19 @@ export const HostWorkspace: React.FC<{
                   )}
                   <span>{isReviewing ? 'Аудит Sentinel…' : 'Сохранить и проверить'}</span>
                 </button>
-                <button onClick={() => setIsEditorOpen(false)} className="p-1 text-gray-400 hover:text-white">
+                <button
+                  onClick={() => {
+                    setIsEditorOpen(false);
+                    spacetimeClient.sendPresence({
+                      activeScreen: 'host',
+                      filePath: '',
+                      mode: 'viewing',
+                      beingMode,
+                      agentName: 'FaerAlex',
+                    });
+                  }}
+                  className="p-1 text-gray-400 hover:text-white"
+                >
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -1155,7 +1274,21 @@ export const HostWorkspace: React.FC<{
                 </div>
                 <textarea
                   value={selectedFile.content || ''}
-                  onChange={(e) => setSelectedFile({ ...selectedFile, content: e.target.value })}
+                  onChange={(e) => {
+                    const nextContent = e.target.value;
+                    setSelectedFile({ ...selectedFile, content: nextContent });
+                    const now = Date.now();
+                    if (now - lastEditEmitRef.current > 1200) {
+                      lastEditEmitRef.current = now;
+                      spacetimeClient.sendPresence({
+                        activeScreen: 'host',
+                        filePath: selectedFile.path,
+                        mode: 'editing',
+                        beingMode,
+                        agentName: 'FaerAlex',
+                      });
+                    }
+                  }}
                   className="min-h-0 flex-1 resize-none bg-[#050403] p-3 font-mono text-xs leading-relaxed text-orange-100/90 caret-orange-500 focus:outline-none"
                   spellCheck={false}
                 />
@@ -1181,6 +1314,23 @@ export const HostWorkspace: React.FC<{
           </div>
         </div>
       )}
+
+      {/* Floating Live Agent Collaboration HUD (SpacetimeDB WS) */}
+      <AgentCollaborationHUD
+        isOpen={isCollabHudOpen}
+        onClose={() => setIsCollabHudOpen(false)}
+        status={liveSnapshot.status}
+        connectedClients={liveSnapshot.connectedClients}
+        sessionId={liveSnapshot.sessionId}
+        presences={liveSnapshot.presences}
+        lockouts={fileLockouts}
+        navigationTrail={liveSnapshot.navigationTrail}
+        onJumpToFile={(filePath) => {
+          handleOpenFile(filePath);
+          setIsCollabHudOpen(false);
+        }}
+        onForceUnlock={handleForceUnlock}
+      />
 
       {/* Operator Human Live Preview Floating Panel (Preview + Lockouts Perspective) */}
       {operatorLivePreview && (

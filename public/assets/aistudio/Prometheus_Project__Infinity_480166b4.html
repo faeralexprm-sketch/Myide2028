@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Prometheus Project: Infinity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Montserrat', sans-serif;
+      color: #ffffff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* Главный адаптивный контейнер */
+    .app-container {
+      position: relative;
+      width: 100%;
+      max-width: 460px;
+      height: 100vh;
+      background: #020103;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0;
+    }
+
+    /* Фоновый канвас без отступов (0px) */
+    #background-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Вертикальный центральный световой луч */
+    .vertical-beam-container {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2px;
+      background: linear-gradient(to bottom, 
+        rgba(255, 120, 0, 0.05) 0%, 
+        rgba(255, 140, 30, 0.45) 25%, 
+        rgba(255, 160, 50, 0.75) 50%, 
+        rgba(255, 120, 0, 0.4) 80%,
+        rgba(255, 80, 0, 0.1) 100%);
+      box-shadow: 0 0 10px rgba(255, 120, 0, 0.35);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Световой импульс (снизу вверх) */
+    .beam-pulse {
+      position: absolute;
+      bottom: -180px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 160px;
+      background: linear-gradient(to top, 
+        transparent 0%, 
+        rgba(255, 120, 0, 0.4) 20%, 
+        #ffffff 85%, 
+        #ffffff 100%);
+      box-shadow: 0 0 12px #ff8c00, 0 0 22px #ff5500, 0 0 30px #ffffff;
+      border-radius: 2px;
+      animation: pulseUp 3.5s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+    }
+
+    @keyframes pulseUp {
+      0% {
+        bottom: -180px;
+        opacity: 0;
+      }
+      15% {
+        opacity: 1;
+      }
+      85% {
+        opacity: 1;
+      }
+      100% {
+        bottom: 108%;
+        opacity: 0;
+      }
+    }
+
+    /* Угловые HUD рамки (минимум 4px от краев) */
+    .hud-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 1px solid rgba(255, 140, 0, 0.4);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .hud-corner.top-left { top: 12px; left: 12px; border-right: none; border-bottom: none; }
+    .hud-corner.top-right { top: 12px; right: 12px; border-left: none; border-bottom: none; }
+    .hud-corner.bottom-left { bottom: 12px; left: 12px; border-right: none; border-top: none; }
+    .hud-corner.bottom-right { bottom: 12px; right: 12px; border-left: none; border-top: none; }
+
+    /* Основной слой интерфейса */
+    .ui-layer {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 12px 14px 12px; /* Минимальные безопасные отступы */
+    }
+
+    /* Верхний блок: Логотип */
+    .brand-header {
+      margin-top: 18vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      width: 100%;
+    }
+
+    .brand-title-main {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: 0.38em;
+      color: #ffffff;
+      text-transform: uppercase;
+      text-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+      margin-left: 0.38em;
+      line-height: 1.15;
+    }
+
+    .brand-title-sub {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffc87c 0%, #ff7700 45%, #b83000 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 16px rgba(255, 110, 0, 0.65));
+      margin-left: 0.22em;
+      margin-top: 1px;
+      line-height: 1.1;
+    }
+
+    .brand-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      margin-top: 10px;
+      gap: 6px;
+    }
+
+    .divider-line {
+      width: 28px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 140, 0, 0.7));
+    }
+
+    .divider-line.right {
+      background: linear-gradient(90deg, rgba(255, 140, 0, 0.7), transparent);
+    }
+
+    .divider-diamond {
+      width: 4px;
+      height: 4px;
+      background-color: #ff9900;
+      transform: rotate(45deg);
+      box-shadow: 0 0 6px #ff7700;
+    }
+
+    .brand-tag {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.55em;
+      color: #ff9d3b;
+      text-transform: uppercase;
+      text-shadow: 0 0 10px rgba(255, 120, 0, 0.6);
+      margin-left: 0.55em;
+    }
+
+    /* Средний блок: Слоган */
+    .slogan-box {
+      margin-top: 4vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .slogan-title {
+      font-size: 14px;
+      font-weight: 400;
+      letter-spacing: 0.5em;
+      color: #e6e6e6;
+      text-transform: uppercase;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+      margin-left: 0.5em;
+    }
+
+    .slogan-subtitle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .slogan-sub-text {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.32em;
+      color: #ff8400;
+      text-transform: uppercase;
+      margin-left: 0.32em;
+    }
+
+    .slogan-arrow {
+      font-size: 8px;
+      color: rgba(255, 140, 0, 0.6);
+    }
+
+    /* Нижний блок: Кнопки */
+    .controls-box {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    /* Кнопка "НАЧАТЬ" */
+    .btn-main {
+      position: relative;
+      width: 82%;
+      max-width: 300px;
+      height: 52px;
+      background: linear-gradient(180deg, #8f2f00 0%, #4a1300 100%);
+      border: 1px solid #ff7700;
+      border-radius: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 22px rgba(255, 90, 0, 0.45), inset 0 1px 2px rgba(255, 200, 150, 0.6);
+      transition: all 0.2s ease;
+      overflow: hidden;
+    }
+
+    .btn-main:active {
+      transform: scale(0.97);
+      box-shadow: 0 0 12px rgba(255, 90, 0, 0.7);
+    }
+
+    .btn-main-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.45em;
+      color: #ffffff;
+      text-transform: uppercase;
+      margin-left: 0.45em;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    }
+
+    .btn-main-capsule {
+      position: absolute;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 110, 0, 0.25);
+      border: 1px solid rgba(255, 160, 60, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #ffb875;
+    }
+
+    /* Кнопка "УЗНАТЬ БОЛЬШЕ" */
+    .btn-sub {
+      position: relative;
+      width: 62%;
+      max-width: 220px;
+      height: 32px;
+      background: rgba(12, 6, 4, 0.75);
+      border: 1px solid rgba(255, 120, 0, 0.45);
+      clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: all 0.2s ease;
+    }
+
+    .btn-sub:active {
+      background: rgba(255, 100, 0, 0.25);
+      border-color: rgba(255, 160, 50, 0.9);
+    }
+
+    .btn-sub-label {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      color: #dfb28e;
+      text-transform: uppercase;
+      margin-left: 0.28em;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-sub-label::before,
+    .btn-sub-label::after {
+      content: '◆';
+      font-size: 5px;
+      color: #ff7700;
+    }
+
+    /* Нижняя панель */
+    .footer-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 0 8px 6px 8px; /* Отступ минимум 10px снизу с учетом внутреннего paddings */
+    }
+
+    .hex-button {
+      position: relative;
+      width: 42px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      filter: drop-shadow(0 0 6px rgba(255, 100, 0, 0.35));
+      transition: transform 0.15s ease;
+    }
+
+    .hex-button:active {
+      transform: scale(0.92);
+    }
+
+    .hex-button svg.bg {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      fill: rgba(16, 8, 4, 0.85);
+      stroke: #ff7700;
+      stroke-width: 1.3;
+    }
+
+    .hex-icon {
+      position: relative;
+      z-index: 2;
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: #ffa055;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .page-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .page-dot {
+      width: 10px;
+      height: 2px;
+      background: rgba(255, 120, 0, 0.25);
+      border-radius: 1px;
+    }
+
+    .page-dot.active {
+      background: #ff8800;
+      box-shadow: 0 0 6px #ff7700;
+      width: 16px;
+    }
+
+    /* Модальное окно */
+    .options-modal {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(2, 1, 3, 0.88);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .options-modal.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .options-card {
+      width: 85%;
+      max-width: 300px;
+      background: rgba(18, 9, 4, 0.96);
+      border: 1px solid #ff7700;
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 0 22px rgba(255, 100, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .options-header {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      color: #ff9900;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      text-align: center;
+      border-bottom: 1px solid rgba(255, 120, 0, 0.3);
+      padding-bottom: 8px;
+    }
+
+    .options-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #d8d8d8;
+    }
+
+    .toggle-box {
+      width: 38px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid #ff7700;
+      border-radius: 9px;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .toggle-box.active .toggle-pin {
+      left: 20px;
+      background: #ff8800;
+      box-shadow: 0 0 6px #ff7700;
+    }
+
+    .toggle-pin {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      background: #777;
+      border-radius: 50%;
+      transition: all 0.2s ease;
+    }
+
+    .close-btn {
+      margin-top: 4px;
+      height: 34px;
+      background: linear-gradient(180deg, #6c2300 0%, #3a0d00 100%);
+      border: 1px solid #ff7700;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    <!-- Фоновый процедурный канвас -->
+    <canvas id="background-canvas"></canvas>
+
+    <!-- Вертикальный светящийся луч -->
+    <div class="vertical-beam-container">
+      <div class="beam-pulse"></div>
+    </div>
+
+    <!-- Элементы HUD -->
+    <div class="hud-corner top-left"></div>
+    <div class="hud-corner top-right"></div>
+    <div class="hud-corner bottom-left"></div>
+    <div class="hud-corner bottom-right"></div>
+
+    <!-- Интерфейсный слой -->
+    <div class="ui-layer">
+      
+      <!-- Заголовок -->
+      <div class="brand-header">
+        <div class="brand-title-main">PROMETHEUS</div>
+        <div class="brand-title-sub">PROJECT</div>
+        <div class="brand-divider">
+          <div class="divider-line"></div>
+          <div class="divider-diamond"></div>
+          <div class="brand-tag">INFINITY</div>
+          <div class="divider-diamond"></div>
+          <div class="divider-line right"></div>
+        </div>
+      </div>
+
+      <!-- Слоган -->
+      <div class="slogan-box">
+        <div class="slogan-title">БЕСКОНЕЧНОСТЬ</div>
+        <div class="slogan-subtitle">
+          <span class="slogan-arrow">‹</span>
+          <span class="slogan-sub-text">НАЧИНАЕТСЯ ЗДЕСЬ</span>
+          <span class="slogan-arrow">›</span>
+        </div>
+      </div>
+
+      <!-- Кнопки -->
+      <div class="controls-box">
+        <div class="btn-main" id="btn-start">
+          <span class="btn-main-label">НАЧАТЬ</span>
+          <div class="btn-main-capsule">›</div>
+        </div>
+
+        <div class="btn-sub" id="btn-info">
+          <span class="btn-sub-label">УЗНАТЬ БОЛЬШЕ</span>
+        </div>
+      </div>
+
+      <!-- Панель управления -->
+      <div class="footer-bar">
+        <div class="hex-button" id="btn-options">
+          <svg class="bg" viewBox="0 0 100 115">
+            <polygon points="50 3, 97 30, 97 85, 50 112, 3 85, 3 30" />
+          </svg>
+          <svg class="hex-icon" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </div>
+
+        <div class="page-dots">
+          <div class="page-dot"></div>
+          <div class="page-dot active"></div>
+          <div class="page-dot"></div>
+        </div>
+
+        <div class="hex-button" id="btn-audio">
+          <svg class="bg" viewBox="0 0 100 115">
+            <polygon points="50 3, 97 30, 97 85, 50 112, 3 85, 3 30" />
+          </svg>
+          <svg class="hex-icon" id="audio-icon" viewBox="0 0 24 24">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Модальное окно настроек -->
+    <div class="options-modal" id="modal">
+      <div class="options-card">
+        <div class="options-header">НАСТРОЙКИ СИСТЕМЫ</div>
+        
+        <div class="options-row">
+          <span>Звуковое сопровождение</span>
+          <div class="toggle-box" id="toggle-audio">
+            <div class="toggle-pin"></div>
+          </div>
+        </div>
+
+        <div class="options-row">
+          <span>Динамика планеты</span>
+          <div class="toggle-box active" id="toggle-rotation">
+            <div class="toggle-pin"></div>
+          </div>
+        </div>
+
+        <div class="options-row">
+          <span>Локализация</span>
+          <span style="color: #ff9900; font-weight: 700;">РУС</span>
+        </div>
+
+        <div class="options-row">
+          <span>Версия ядра</span>
+          <span style="color: #777;">v3.0.0-INF</span>
+        </div>
+
+        <button class="close-btn" id="btn-close-modal">ПРИНЯТЬ</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Высокореалистичная графическая система сцены
+    const canvas = document.getElementById('background-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = 0;
+    let height = 0;
+    let ringRotationAngle = 0;
+    let isRotationActive = true;
+    let starList = [];
+    let mountainNoise = [];
+
+    function updateCanvasDimensions() {
+      const parent = document.querySelector('.app-container');
+      width = parent.clientWidth;
+      height = parent.clientHeight;
+      canvas.width = width;
+      canvas.height = height;
+      generateStars();
+      generateMountainHeights();
+    }
+
+    function generateStars() {
+      starList = [];
+      const totalStars = Math.floor((width * height) / 1600);
+      for (let i = 0; i < totalStars; i++) {
+        starList.push({
+          x: Math.random() * width,
+          y: Math.random() * height * 0.7,
+          size: Math.random() * 1.3 + 0.2,
+          opacity: Math.random() * 0.8 + 0.1,
+          speed: Math.random() * 0.02 + 0.005
+        });
+      }
+    }
+
+    // Генератор естественного реалистичного горного рельефа
+    function generateMountainHeights() {
+      mountainNoise = [];
+      const segments = 120;
+      for (let layer = 0; layer < 3; layer++) {
+        const layerPoints = [];
+        let h = 0;
+        for (let i = 0; i <= segments; i++) {
+          h += (Math.random() - 0.5) * 12;
+          // Плавное прижатие границ
+          const normX = i / segments;
+          const curve = Math.sin(normX * Math.PI);
+          layerPoints.push(h * curve);
+        }
+        mountainNoise.push(layerPoints);
+      }
+    }
+
+    function renderScene() {
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. Космическое пространство
+      ctx.fillStyle = '#020103';
+      ctx.fillRect(0, 0, width, height);
+
+      // Звёзды
+      starList.forEach(s => {
+        if (isRotationActive) {
+          s.opacity += Math.sin(Date.now() * s.speed) * 0.008;
+          s.opacity = Math.max(0.1, Math.min(0.85, s.opacity));
+        }
+        ctx.fillStyle = `rgba(255, 220, 180, ${s.opacity})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const centerX = width / 2;
+      const planetCenterY = height * 0.28;
+      const planetR = width * 0.36;
+
+      if (isRotationActive) {
+        ringRotationAngle += 0.002;
+      }
+
+      // 2. Планета
+      ctx.save();
+      ctx.translate(centerX, planetCenterY);
+
+      // Тело темной планеты
+      const planetGrad = ctx.createRadialGradient(
+        -planetR * 0.1, -planetR * 0.3, planetR * 0.05,
+        0, 0, planetR
+      );
+      planetGrad.addColorStop(0, '#160e0a');
+      planetGrad.addColorStop(0.55, '#070304');
+      planetGrad.addColorStop(1, '#010001');
+
+      ctx.beginPath();
+      ctx.arc(0, 0, planetR, 0, Math.PI * 2);
+      ctx.fillStyle = planetGrad;
+      ctx.fill();
+
+      // Огненное свечение верхней части атмосферы
+      const haloGrad = ctx.createRadialGradient(0, -planetR * 0.95, 2, 0, -planetR * 0.9, planetR * 0.9);
+      haloGrad.addColorStop(0, 'rgba(255, 180, 90, 0.95)');
+      haloGrad.addColorStop(0.2, 'rgba(255, 90, 0, 0.4)');
+      haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.beginPath();
+      ctx.arc(0, 0, planetR, 0, Math.PI * 2);
+      ctx.fillStyle = haloGrad;
+      ctx.fill();
+
+      // 3. Кольца вокруг планеты ПО ЧЕСТНОМУ КРУГУ (Circle 2D)
+      drawCircularRings(ctx, planetR, ringRotationAngle);
+
+      ctx.restore();
+
+      // 4. Реалистичная Земля/Горы и река внизу
+      renderRealisticLandscape(centerX, height * 0.62);
+
+      requestAnimationFrame(renderScene);
+    }
+
+    // Отрисовка колец по кругу (Круговые HUD орбиты вокруг планеты)
+    function drawCircularRings(context, planetRadius, angle) {
+      context.save();
+      context.rotate(angle);
+
+      // Концентрические идеальные круги с HUD штрихами
+      const circles = [
+        { r: planetRadius * 1.15, w: 1.0, color: 'rgba(255, 140, 0, 0.3)', dash: [] },
+        { r: planetRadius * 1.25, w: 1.8, color: 'rgba(255, 100, 0, 0.55)', dash: [120, 15] },
+        { r: planetRadius * 1.35, w: 0.8, color: 'rgba(255, 180, 50, 0.25)', dash: [] },
+        { r: planetRadius * 1.48, w: 1.4, color: 'rgba(255, 80, 0, 0.35)', dash: [200, 40] }
+      ];
+
+      circles.forEach(c => {
+        context.beginPath();
+        context.arc(0, 0, c.r, 0, Math.PI * 2);
+        context.strokeStyle = c.color;
+        context.lineWidth = c.w;
+        context.setLineDash(c.dash);
+        context.shadowColor = '#ff6600';
+        context.shadowBlur = 8;
+        context.stroke();
+      });
+
+      // Орбитальные узловые точки на кругах
+      const nodeCount = 4;
+      for (let i = 0; i < nodeCount; i++) {
+        const nodeAngle = (Math.PI * 2 / nodeCount) * i;
+        const nx = Math.cos(nodeAngle) * (planetRadius * 1.25);
+        const ny = Math.sin(nodeAngle) * (planetRadius * 1.25);
+
+        context.fillStyle = '#ffaa33';
+        context.shadowBlur = 10;
+        context.beginPath();
+        context.arc(nx, ny, 2.2, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.restore();
+    }
+
+    // Отрисовка реалистичного ландшафта (БЕЗ мультяшности)
+    function renderRealisticLandscape(cx, horizonY) {
+      // 1. Атмосферная размывка заката у истока реки
+      const sunsetGlow = ctx.createRadialGradient(cx, horizonY + 10, 5, cx, horizonY + 10, width * 0.7);
+      sunsetGlow.addColorStop(0, 'rgba(255, 150, 20, 0.95)');
+      sunsetGlow.addColorStop(0.18, 'rgba(255, 75, 0, 0.45)');
+      sunsetGlow.addColorStop(0.55, 'rgba(120, 20, 0, 0.15)');
+      sunsetGlow.addColorStop(1, 'transparent');
+
+      ctx.fillStyle = sunsetGlow;
+      ctx.fillRect(0, horizonY - 60, width, height - horizonY + 60);
+
+      // 2. Реалистичная фото-река со светящимися отражениями
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, horizonY + 5);
+      // Плавное русло реки
+      ctx.bezierCurveTo(cx + 8, horizonY + 40, cx - 18, horizonY + 90, cx + 12, horizonY + 150);
+      ctx.bezierCurveTo(cx + 35, horizonY + 200, cx - 45, horizonY + 260, cx, height);
+      ctx.lineTo(cx + 40, height);
+      ctx.bezierCurveTo(cx - 10, horizonY + 260, cx + 70, horizonY + 200, cx + 22, horizonY + 150);
+      ctx.bezierCurveTo(cx - 5, horizonY + 90, cx + 18, horizonY + 40, cx + 4, horizonY + 5);
+      ctx.closePath();
+
+      const riverGrad = ctx.createLinearGradient(cx, horizonY, cx, height);
+      riverGrad.addColorStop(0, '#ffffff');
+      riverGrad.addColorStop(0.15, '#ffaa22');
+      riverGrad.addColorStop(0.5, '#ff5500');
+      riverGrad.addColorStop(1, '#881100');
+
+      ctx.fillStyle = riverGrad;
+      ctx.shadowColor = '#ff6600';
+      ctx.shadowBlur = 16;
+      ctx.fill();
+      ctx.restore();
+
+      // 3. Многослойные реалистичные горные хребты с воздушной перспективой
+      if (mountainNoise.length >= 3) {
+        // Дальний хребет
+        drawMountainLayer(horizonY + 8, '#120706', 'rgba(255,100,0,0.15)', mountainNoise[0], 0.35);
+        // Средний хребет
+        drawMountainLayer(horizonY + 22, '#090305', 'rgba(200,50,0,0.1)', mountainNoise[1], 0.6);
+        // Ближний хребет (темный силуэт)
+        drawMountainLayer(horizonY + 42, '#020103', 'transparent', mountainNoise[2], 1.0);
+      }
+    }
+
+    function drawMountainLayer(baseY, fillColor, highlightColor, noise, scale) {
+      ctx.save();
+      ctx.fillStyle = fillColor;
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      ctx.lineTo(0, baseY);
+
+      const pts = noise.length - 1;
+      for (let i = 0; i <= pts; i++) {
+        const x = (width / pts) * i;
+        const y = baseY + noise[i] * scale;
+        ctx.lineTo(x, y);
+      }
+
+      ctx.lineTo(width, baseY);
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fill();
+
+      if (highlightColor !== 'transparent') {
+        ctx.strokeStyle = highlightColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Инициализация событий
+    window.addEventListener('resize', updateCanvasDimensions);
+    updateCanvasDimensions();
+    requestAnimationFrame(renderScene);
+
+    // Управление модальным окном
+    const modalEl = document.getElementById('modal');
+    const btnOptionsEl = document.getElementById('btn-options');
+    const btnCloseModalEl = document.getElementById('btn-close-modal');
+
+    btnOptionsEl.addEventListener('click', () => {
+      modalEl.classList.add('visible');
+    });
+
+    btnCloseModalEl.addEventListener('click', () => {
+      modalEl.classList.remove('visible');
+    });
+
+    // Управление аудио и динамикой
+    let isAudioOn = false;
+    const toggleAudioEl = document.getElementById('toggle-audio');
+    const btnAudioEl = document.getElementById('btn-audio');
+    const audioIconEl = document.getElementById('audio-icon');
+
+    function syncAudioUI() {
+      toggleAudioEl.classList.toggle('active', isAudioOn);
+      if (isAudioOn) {
+        audioIconEl.innerHTML = `
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        `;
+      } else {
+        audioIconEl.innerHTML = `
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        `;
+      }
+    }
+
+    toggleAudioEl.addEventListener('click', () => {
+      isAudioOn = !isAudioOn;
+      syncAudioUI();
+    });
+
+    btnAudioEl.addEventListener('click', () => {
+      isAudioOn = !isAudioOn;
+      syncAudioUI();
+    });
+
+    const toggleRotationEl = document.getElementById('toggle-rotation');
+    toggleRotationEl.addEventListener('click', () => {
+      isRotationActive = !isRotationActive;
+      toggleRotationEl.classList.toggle('active', isRotationActive);
+      document.querySelector('.beam-pulse').style.animationPlayState = isRotationActive ? 'running' : 'paused';
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      console.log('Запуск системы...');
+    });
+  </script>
+</body>
+</html>

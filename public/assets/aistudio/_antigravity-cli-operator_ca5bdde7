@@ -1,0 +1,43 @@
+﻿Для защиты собственного Android-приложения от наложений (tapjacking/overlay) реализуйте FAB-кнопку с проверкой флагов касаний (FLAG_WINDOW_IS_OBSCURED), скрытием не-системных оверлеев (setHideOverlayWindows) и открытием единого экрана инцидента с ИИ-ассистентом и кнопкой эскалации.
+На скриншоте описана реальная архитектурная задача безопасности: обычное Android-приложение не имеет прав принудительно «разбивать» чужие системные окна, но оно может защитить собственный интерфейс и дать пользователю быстрый канал реагирования через FAB.
+Что можно сделать в собственном приложении (Android / Kotlin)
+1. Блокировка и детекция наложений (Anti-Overlay)
+   * Для Android 12+ (API 31+) добавьте в Manifest разрешение HIDE_NON_SYSTEM_OVERLAY_WINDOWS и вызовите window.setHideOverlayWindows(true) на чувствительных экранах — система сама скроет сторонние плавающие окна.
+   * На критичных кнопках и самой FAB-кнопке включите android:filterTouchesWhenObscured="true" (или проверяйте MotionEvent.FLAG_WINDOW_IS_OBSCURED / FLAG_WINDOW_IS_PARTIALLY_OBSCURED в onTouchEvent). При срабатывании касание отклоняется и фиксируется подозрительный «лееринг».
+2. Действие при нажатии на FAB-кнопку
+   * Выполняет быстрый чек контекста безопасности: флаги перекрытия окна, наличие AccessibilityService сторонних приложений, состояние экрана (FLAG_SECURE).
+   * Если обнаружено перекрытие — блокирует чувствительные действия (подтверждения, платежи, ввод данных) и показывает локальное предупреждение на «чистом» защищённом экране.
+   * Открывает единый чат инцидента, где одновременно доступны:
+      * ИИ-ассистент (быстрый разбор, что именно заблокировано и как отключить оверлей в настройках);
+      * Кнопка/сессия агента безопасности (передача лога проверки в backend / тикет-систему / WebSocket-чат поддержки).
+Пример базового каркаса (Kotlin)
+// В Activity / Fragment с защищённым экраном
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+   window.setHideOverlayWindows(true)
+}
+window.setFlags(
+   WindowManager.LayoutParams.FLAG_SECURE,
+   WindowManager.LayoutParams.FLAG_SECURE
+)
+
+fabVerifyUi.setOnTouchListener { view, event ->
+   val isObscured = (event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0 ||
+       (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
+
+   if (event.action == MotionEvent.ACTION_UP) {
+       if (isObscured) {
+           triggerSecurityIncidentChat(reason = "OVERLAY_DETECTED")
+           return@setOnTouchListener true
+       }
+       verifyUiAndOpenSupportChat()
+       view.performClick()
+   }
+   true
+}
+
+Связь с Antigravity CLI
+Если ты планируешь собирать или проверять этот модуль через Antigravity CLI, я могу помочь настроить:
+* безопасный запуск и права доступа через /permissions (без --dangerously-skip-permissions),
+* конфиг ~/.gemini/antigravity-cli/settings.json и хоткеи ~/.gemini/antigravity-cli/keybindings.json,
+* или написать полную реализацию FAB + экрана чата для твоего стека (Android/Kotlin или React/Web для Инфинити-Сити).
+Уточни, под какой стек пишем реализацию (нативный Android или веб-приложение/PWA)?
